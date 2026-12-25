@@ -27,7 +27,7 @@
 <body>
 <section class="cover">
   <h1>Rifa Solidaria</h1>
-  <p class="muted">Manual de usuario · v1.0 · Noviembre 2026</p>
+  <p class="muted">Manual de usuario · v1.1 · Diciembre 2026</p>
   <p><strong>Sitio:</strong> https://raffle-manager-tickets.vercel.app</p>
   <img src="../../assets/afiche.webp" alt="Afiche de la rifa">
 </section>
@@ -53,7 +53,8 @@
   <li>La encargada te responderá pidiendo el <strong>comprobante de pago</strong>.</li>
   <li>Para comprar más, toca <strong>🎟️ Comprar otro boleto</strong>.</li>
 </ol>
-<div class="box">Si WhatsApp no se abre solo, toca el botón verde <strong>💬 Enviar por WhatsApp</strong>. Si pasan los 10 minutos sin confirmar, el número se libera y debes pedir otro.</div>
+<div class="box">Si WhatsApp no se abre solo, toca el botón verde <strong>💬 Enviar por WhatsApp</strong>. Si pasan los 10 minutos sin confirmar, el número se libera y debes pedir otro. Cada conexión puede tener hasta 5 boletos en proceso a la vez.</div>
+<div class="box">Cuando la encargada cierra la venta, la página muestra <strong>Venta cerrada</strong> y ya no entrega números.</div>
 
 <h2 class="pb">4. Panel administrativo</h2>
 <h3>4.1 Entrar y salir</h3>
@@ -62,10 +63,12 @@
   <li>Escribe el <strong>PIN de 6 dígitos</strong> y toca <strong>Entrar</strong>.</li>
   <li><strong>➕ Venta manual</strong>: registra un boleto que ya te pagaron por fuera de la página (por ejemplo, en efectivo). Escribe el número (o déjalo vacío para asignar uno al azar), el nombre, el teléfono y la cuenta de origen del pago (o <em>Efectivo</em>); queda directamente como <span class="badge v">Vendido</span>. También puedes usar el botón <strong>➕ Vender</strong> de cualquier boleto disponible en la lista.</li>
   <li><strong>🎯 Meta</strong>: cambia la meta de recaudación (múltiplo de L 100). La cantidad de boletos se recalcula sola (meta ÷ L 100) y se actualizan la página pública y el dashboard. Si la bajas, solo se eliminan boletos libres del final; si alguno ya está apartado o vendido, el sistema no lo permite.</li>
+  <li><strong>🔒 Cerrar venta / 🔓 Abrir venta</strong>: detiene o reanuda la venta en la página pública. Con la venta cerrada todavía puedes verificar pagos y registrar ventas manuales. Al hacer el sorteo la venta se cierra sola y ya no se puede reabrir.</li>
+  <li><strong>📝 Datos de la rifa</strong>: cambia el premio, la fecha del sorteo y el <strong>aviso público</strong>, un texto opcional que aparece arriba en la página. No escribas ahí nombres ni teléfonos.</li>
   <li><strong>📱 WhatsApp</strong>: número que recibe los mensajes de compra. <strong>Configúralo con el número de la encargada antes de compartir el enlace.</strong></li>
   <li>Para salir, toca <strong>Salir del panel</strong>. Al recargar la página también se cierra la sesión.</li>
 </ol>
-<div class="box warn"><strong>Seguridad:</strong> después de 5 intentos fallidos, el acceso se bloquea 10 minutos. El PIN inicial lo entrega el administrador técnico. <strong>Cámbialo la primera vez que entres</strong> con <strong>🔑 Cambiar PIN</strong>.</div>
+<div class="box warn"><strong>Seguridad:</strong> después de 5 intentos fallidos, el acceso se bloquea 10 minutos para esa conexión; las demás pueden seguir entrando. El PIN inicial lo entrega el administrador técnico. <strong>Cámbialo la primera vez que entres</strong> con <strong>🔑 Cambiar PIN</strong>.</div>
 
 <h3>4.2 Pestaña 🎟️ Boletos (verificar pagos)</h3>
 <ul>
@@ -76,31 +79,36 @@
     <ul>
       <li><strong>✓ Verificar pago</strong>: se abre una ventana que pide el <strong>número de cuenta de origen</strong> del pago (lo ves en el comprobante). Es obligatorio: sin él no se puede verificar. Al guardar, el boleto pasa de <span class="badge p">Por verificar</span> a <span class="badge v">Vendido</span> y se guardan la fecha y la cuenta, que aparece en la columna <em>Cuenta de pago</em>.</li>
       <li><strong>Liberar</strong>: si la persona no pagó, el boleto vuelve a <span class="badge d">Disponible</span> y se borran sus datos. Pide confirmación.</li>
-      <li><strong>↩ Por verificar</strong>: deshace una verificación hecha por error (también borra la cuenta registrada).</li>
+      <li><strong>↩ Por verificar</strong>: deshace una verificación hecha por error (también borra la cuenta registrada). Pide un <strong>motivo</strong>, que queda guardado. Después del sorteo ya no se puede.</li>
     </ul>
   </li>
+  <li><strong>⬇️ Exportar CSV</strong>: descarga todos los boletos en un archivo que abre en Excel. Contiene datos personales: guárdalo en un lugar privado.</li>
   <li>Toca <strong>↻ Actualizar</strong> para ver las compras nuevas.</li>
 </ul>
 
 <h3>4.3 Pestaña 📊 Dashboard</h3>
 <ul>
   <li>Muestra la cantidad y el monto de boletos vendidos, por verificar, disponibles y el total apartado.</li>
-  <li>Barra de la meta: lo verificado frente a L 20,000.</li>
+  <li>Barra de la meta: lo verificado frente a la meta configurada.</li>
   <li>Gráfica de <strong>boletos por día</strong>. El día con más ventas aparece en amarillo.</li>
   <li>Lista de los últimos movimientos.</li>
 </ul>
 
 <h3>4.4 Pestaña 🎡 Sorteo</h3>
 <ol>
-  <li>La ruleta incluye <strong>solo los boletos Vendidos</strong>. Verifica todos los pagos antes del sorteo.</li>
-  <li>Toca <strong>🎡 Girar ruleta</strong>. El servidor elige el ganador al azar y lo registra; la ruleta se detiene en ese número.</li>
+  <li>La ruleta incluye <strong>solo los boletos Vendidos</strong>. Verifica todos los pagos antes del sorteo: después ya no se puede vender, verificar ni revertir.</li>
+  <li>Toca <strong>🎡 Girar ruleta</strong>. Una ventana te muestra cuántos boletos participan y cuántos quedan fuera por no estar verificados. Al confirmar, el servidor elige el ganador al azar, lo registra y cierra la venta; la ruleta se detiene en ese número.</li>
   <li>Descarga la imagen del ganador con <strong>⬇️ Descargar PNG</strong> o <strong>⬇️ Descargar JPEG</strong> para compartirla. La imagen oculta parte del teléfono.</li>
 </ol>
-<div class="box">Si vuelves a girar, el sistema pide confirmación y el nuevo resultado pasa a ser el ganador vigente. El boleto ganador no se puede liberar.</div>
+<div class="box warn"><strong>El sorteo se hace una sola vez.</strong> Para repetirlo hay que escribir un motivo: el sorteo anterior queda <strong>Anulado</strong> y el nuevo pasa a ser el <strong>Vigente</strong>. Ninguno se borra.</div>
+<ul>
+  <li><strong>Historial de sorteos</strong>: muestra todos los sorteos con fecha, participantes, estado y motivo de anulación. Se descarga con <strong>⬇️ Exportar sorteos (CSV)</strong>.</li>
+  <li>Si aparece «Hay 2 sorteos sin anular», decide cuál vale y toca <strong>Anular</strong> en el otro. Hasta entonces no se muestra un ganador. La anulación no se puede deshacer desde el panel.</li>
+</ul>
 
 <h2>5. Preguntas frecuentes</h2>
 <p><strong>¿Pueden salir dos personas con el mismo número?</strong> No. La base de datos asigna cada número a una sola persona.</p>
-<p><strong>¿Quién ve los datos de los compradores?</strong> Solo quien entra al panel con el PIN. La página pública no muestra nombres ni teléfonos.</p>
+<p><strong>¿Quién ve los datos de los compradores?</strong> Solo quien entra al panel con el PIN. La página pública no muestra nombres ni teléfonos. Cuando se entrega el premio, el administrador técnico puede borrar esos datos y conservar solo los números y el resultado.</p>
 <p><strong>¿Cómo cambio el número de WhatsApp que recibe los mensajes?</strong> En el panel, toca <strong>📱 WhatsApp</strong>, escribe el número con código de país (ej. 504 y el número) y guarda. Aplica de inmediato.</p>
 <p><strong>Olvidé el PIN.</strong> El administrador técnico puede restablecerlo desde la base de datos (Supabase). Las instrucciones están en el README del proyecto.</p>
 </body>
