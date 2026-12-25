@@ -15,7 +15,7 @@ begin
 end $$;
 
 update public.tickets
-   set nombre = null, telefono = null, cuenta_pago = null, hold_origin = null, hold_token = null, held_until = null;
+   set nombre = null, telefono = null, cuenta_pago = null, hold_token = null, held_until = null;
 update public.draws set nombre = null, telefono = null;
 delete from public.ticket_log;   -- los motivos son texto libre y pueden incluir nombres
 delete from public.pin_fallos;

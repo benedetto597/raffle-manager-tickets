@@ -54,37 +54,17 @@ test('sin IP o con una inválida hay un contador común', async () => {
   assert.equal(await login(PIN, A), 'ok');
 });
 
-test('cinco boletos en proceso por origen; los demás siguen comprando', async () => {
-  const mios = [];
-  for (let i = 0; i < 5; i++) mios.push(await hold(A));
-  assert.equal((await hold(A)).error, 'LIMITE');
-  assert.equal(typeof (await hold(B)).n, 'number');
-  // Confirmar no libera cupo: evita agotar la rifa con datos falsos.
-  const n = await rpc(db, 'confirm_ticket', { p_token: mios[0].token, p_nombre: 'Persona', p_tel: '99990000' }, A);
-  assert.equal((await hold(A)).error, 'LIMITE');
-  // Verificar el pago sí lo libera.
-  assert.deepEqual(await rpc(db, 'admin_set_status', { p_pin: PIN, p_n: n, p_status: 'vendido', p_cuenta: 'Efectivo' }, B), { ok: true });
-  assert.equal((await one(db, 'select hold_origin from tickets where n = $1', [n])).hold_origin, null);
-  assert.equal(typeof (await hold(A)).n, 'number');
-  assert.equal((await hold(A)).error, 'LIMITE');
-  // Un apartado vencido también.
-  await db.query(`update tickets set held_until = now() - interval '1 second' where n = $1`, [mios[1].n]);
-  assert.equal(typeof (await hold(A)).n, 'number');
-});
-
-test('sin origen conocido solo aplica el límite global de 40', async () => {
-  for (let i = 0; i < 40; i++) assert.equal(typeof (await hold({ headers: {} })).n, 'number');
-  assert.equal((await hold({ headers: {} })).error, 'OCUPADO');
+test('apartar no tiene tope por origen, solo el global de 40', async () => {
+  for (let i = 0; i < 40; i++) assert.equal(typeof (await hold(A)).n, 'number');
+  assert.equal((await hold(A)).error, 'OCUPADO');
 });
 
 test('la IP nunca se guarda en claro', async () => {
   await fail(1, A);
   await login(PIN, A);
-  await hold(A);
   await fail(1, A);
-  const { rows } = await db.query(`select origen v from pin_fallos union all select origen from pin_origenes
-    union all select hold_origin from tickets where hold_origin is not null`);
-  assert.equal(rows.length, 3);
+  const { rows } = await db.query(`select origen v from pin_fallos union all select origen from pin_origenes`);
+  assert.equal(rows.length, 2);
   for (const { v } of rows) assert.match(v, /^[0-9a-f]{64}$/);
   assert.equal(new Set(rows.map((r) => r.v)).size, 1);
 });

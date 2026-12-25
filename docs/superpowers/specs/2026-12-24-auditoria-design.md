@@ -35,7 +35,7 @@ Regla general: toda regla se valida en la base; el panel solo la refleja. Las fu
 
 Invariante: desde esta migración nunca hay más de un sorteo sin anular, salvo los dos anteriores a ella, que Edgar resuelve con `admin_void_draw`.
 
-### `007_limites_por_origen.sql`
+### `007_pin_por_origen.sql`
 
 - `admin_cfg.origen_sal bytea not null default extensions.gen_random_bytes(16)`. Se eliminan `admin_cfg.fails` y `admin_cfg.locked_until`.
 - `_origen() returns text`: lee `current_setting('request.headers', true)` (puede ser nulo o `''`). IP = `cf-connecting-ip`; si falta, el primer valor de `x-forwarded-for`. IPv6 se agrupa por /64. Devuelve `hmac(ip, origen_sal, 'sha256')` en hexadecimal; nulo si no hay IP o no es válida. **La IP nunca se guarda.**
@@ -46,8 +46,6 @@ Invariante: desde esta migración nunca hay más de un sorteo sin anular, salvo 
   3. PIN correcto: borra los fallos de ese origen, registra `ultimo_ok` y devuelve `ok`.
   4. PIN incorrecto: registra el fallo, borra los de más de un día y devuelve `pin`.
   Un intento bloqueado no registra fallo.
-- `tickets.hold_origin text`. `hold_ticket()` la guarda; se conserva al confirmar y se pone en nulo al vender, liberar o registrar una venta manual.
-- `hold_ticket()`: después de `CERRADA` y antes de `OCUPADO`, si el origen no es nulo toma `pg_advisory_xact_lock(hashtext(origen))` y lanza `LIMITE` si ese origen ya tiene 5 boletos en proceso (apartados vigentes + `por_verificar` reservados en las últimas 24 h). Sin origen no aplica este límite, solo el global de 40.
 
 Por qué así: el tope global frena la fuerza bruta repartida entre muchas IP, y el origen conocido evita que ese tope deje fuera a la encargada.
 
@@ -63,8 +61,9 @@ Supabase concede `execute` a `anon` y `authenticated` en cada función nueva de 
 
 ## Descartado
 - **Captcha:** necesita una función de servidor para validar. La rifa terminó y solo 4 de 489 ventas entraron por la web. Si se reutiliza: Cloudflare Turnstile + Edge Function.
+- **Tope de 5 boletos por conexión:** Edgar lo descartó el 24/12/2026. Ya no habrá más ventas; sigue el límite global de 40 apartados.
 - **Supabase Auth para el panel:** el bloqueo por origen resuelve la falla sin crear cuentas.
 - **TypeScript:** solo si se decide reutilizar el proyecto.
 
 ## Límite conocido
-`cf-connecting-ip` no está documentado por Supabase (sí `x-forwarded-for`). Tras aplicar la 007 hay que comprobar que `_origen()` distingue orígenes. Si ninguna llega, el PIN se comporta como hoy (un solo contador) y el límite por origen no se aplica.
+`cf-connecting-ip` no está documentado por Supabase (sí `x-forwarded-for`). Tras aplicar la 007 hay que comprobar que `_origen()` distingue orígenes. Si ninguna llega, el PIN se comporta como hoy (un solo contador).

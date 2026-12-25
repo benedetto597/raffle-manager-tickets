@@ -63,7 +63,7 @@ flowchart LR
 | RPC | Access | Description |
 |---|---|---|
 | `available_numbers()` | Public | Returns available ticket numbers (no personal data) |
-| `hold_ticket()` | Public | Reserves a random available number for 10 min (`FOR UPDATE SKIP LOCKED`); rejected when sales are closed or the origin already has 5 tickets in progress |
+| `hold_ticket()` | Public | Reserves a random available number for 10 min (`FOR UPDATE SKIP LOCKED`); rejected when sales are closed |
 | `confirm_ticket(p_token, p_nombre, p_tel)` | Public | Transitions a held ticket to *pending verification* (`por_verificar`); rejected when sales are closed |
 | `public_config()` | Public | Returns destination WhatsApp, goal, ticket price, total tickets, sales status, prize, draw date, and public notice |
 | `admin_list(p_pin)` | PIN | Full ticket list (including payment account) plus the full draw history |
@@ -84,7 +84,7 @@ flowchart LR
 - **No stored IP addresses:** an origin is an HMAC-SHA256 of the client IP (IPv6 grouped by /64) with a secret per-database salt.
 - **Verifiable draw:** the winner index comes from `pgcrypto` random bytes with rejection sampling (no modulo bias), and each draw keeps its participant list.
 - **Atomic assignment:** `hold_ticket()` and random manual sales use `FOR UPDATE SKIP LOCKED`, so concurrent buyers cannot receive duplicate numbers. `admin_set_goal()` locks `tickets` in `SHARE ROW EXCLUSIVE` mode while resizing.
-- **Anti-hoarding limits:** at most **5 tickets in progress per origin** (active holds plus tickets pending verification from the last 24 hours) and **40 active simultaneous holds** overall; expired holds automatically return to the available pool.
+- **Anti-hoarding limit:** at most **40 active simultaneous holds** overall; expired holds automatically return to the available pool.
 - **Server-side validation:** enforces buyer name (2–80 characters), phone number (8–15 digits), and originating payment account (4–40 characters: letters, digits, spaces, `-`, `.`, `#`, `/`).
 - **Frontend hardening:** never writes user data with `innerHTML` (uses `textContent` only), strict CSP without `'unsafe-inline'`, HSTS (`max-age=63072000; includeSubDomains`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `frame-ancestors 'none'` (see [`vercel.json`](vercel.json)).
 
@@ -139,7 +139,7 @@ Public frontend settings live in `js/config.js`:
 
 ## Deployment
 
-1. **Database:** in a Supabase project, run the SQL migrations under `supabase/migrations/` in order (`001_init.sql` through `007_limites_por_origen.sql`) and set the initial 6-digit admin PIN (configure the WhatsApp number afterward from the admin panel):
+1. **Database:** in a Supabase project, run the SQL migrations under `supabase/migrations/` in order (`001_init.sql` through `007_pin_por_origen.sql`) and set the initial 6-digit admin PIN (configure the WhatsApp number afterward from the admin panel):
    ```sql
    update public.admin_cfg
       set pin_hash = extensions.crypt('<6-digit-PIN>', extensions.gen_salt('bf', 10))
@@ -168,7 +168,7 @@ Public frontend settings live in `js/config.js`:
   delete from ticket_log;
   update tickets
      set status = 'disponible', nombre = null, telefono = null,
-         hold_token = null, held_until = null, hold_origin = null, cuenta_pago = null,
+         hold_token = null, held_until = null, cuenta_pago = null,
          reservado_at = null, vendido_at = null;
   update admin_cfg set sales_open = true, aviso = null;
   ```

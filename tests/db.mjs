@@ -34,7 +34,7 @@ export async function createDb({ to } = {}) {
 export const reset = (db) => db.exec(`
   delete from draws; delete from ticket_log; delete from pin_fallos; delete from pin_origenes;
   update tickets set status = 'disponible', nombre = null, telefono = null, cuenta_pago = null, hold_token = null,
-         held_until = null, hold_origin = null, reservado_at = null, vendido_at = null;
+         held_until = null, reservado_at = null, vendido_at = null;
   update admin_cfg set sales_open = true, aviso = null;`);
 
 /** Marca como vendidos los boletos 1..count con compradores ficticios. */

@@ -91,7 +91,7 @@ test('migrar con dos sorteos previos: cierra la venta, no decide cuál vale y pe
   // Borrado de datos personales: conserva números, estados y resultado.
   await old.exec(PURGE);
   const r = await one(old, `select (select count(*)::int from tickets where status = 'vendido') vendidos,
-    (select count(*)::int from tickets where coalesce(nombre, telefono, cuenta_pago, hold_origin) is not null) datos,
+    (select count(*)::int from tickets where coalesce(nombre, telefono, cuenta_pago) is not null) datos,
     (select count(*)::int from draws where coalesce(nombre, telefono) is not null) datos_sorteo,
     (select array_agg(n order by id) from draws) sorteos`);
   assert.deepEqual(r, { vendidos: 60, datos: 0, datos_sorteo: 0, sorteos: [35, 53] });

@@ -5,7 +5,6 @@ const MESSAGES = {
   OCUPADO: 'Hay muchas personas comprando ahora mismo. Intenta de nuevo en unos minutos.',
   EXPIRADO: 'Tu número apartado venció. Vuelve a intentarlo para obtener otro.',
   CERRADA: 'La venta de boletos ya cerró. ¡Gracias por tu apoyo!',
-  LIMITE: 'Ya tienes varios boletos en proceso desde esta conexión. Espera a que se verifiquen o escríbele a la encargada.',
   MOTIVO: 'Escribe el motivo (10 a 300 caracteres).',
   NOMBRE: 'Escribe tu nombre completo (2 a 80 caracteres).',
   TELEFONO: 'Escribe un teléfono válido (8 a 15 dígitos).',
