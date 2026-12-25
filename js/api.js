@@ -1,9 +1,12 @@
-import { CONFIG } from './config.js?v=10';
+import { CONFIG } from './config.js?v=11';
 
 const MESSAGES = {
   AGOTADO: 'Ya no quedan boletos disponibles. ¡Gracias por tu apoyo!',
   OCUPADO: 'Hay muchas personas comprando ahora mismo. Intenta de nuevo en unos minutos.',
   EXPIRADO: 'Tu número apartado venció. Vuelve a intentarlo para obtener otro.',
+  CERRADA: 'La venta de boletos ya cerró. ¡Gracias por tu apoyo!',
+  LIMITE: 'Ya tienes varios boletos en proceso desde esta conexión. Espera a que se verifiquen o escríbele a la encargada.',
+  MOTIVO: 'Escribe el motivo (10 a 300 caracteres).',
   NOMBRE: 'Escribe tu nombre completo (2 a 80 caracteres).',
   TELEFONO: 'Escribe un teléfono válido (8 a 15 dígitos).',
   pin: 'PIN incorrecto.',
@@ -11,9 +14,15 @@ const MESSAGES = {
   formato: 'El PIN debe tener exactamente 6 dígitos.',
   transicion: 'Ese cambio de estado no está permitido.',
   ganador: 'No se puede liberar el boleto ganador.',
+  sorteo_hecho: 'El sorteo ya se realizó: los boletos y la venta quedaron cerrados.',
+  sorteo: 'Ese sorteo no existe o ya está anulado.',
+  sorteo_unico: 'Es el único sorteo vigente. Para cambiarlo, repite el sorteo con un motivo.',
   sin_vendidos: 'Aún no hay boletos vendidos (verificados) para sortear.',
   boleto: 'Boleto no encontrado.',
   CUENTA: 'Escribe el número de cuenta de origen del pago (4 a 40 caracteres: letras, números, espacios o - . # /).',
+  PREMIO: 'El premio debe tener entre 3 y 80 caracteres.',
+  FECHA: 'Escribe la fecha del sorteo.',
+  AVISO: 'El aviso admite hasta 500 caracteres.',
   no_disponible: (d) => `El boleto #${String(d.n).padStart(3, '0')} no está disponible (${d.status === 'vendido' ? 'ya está vendido' : 'está por verificar'}).`,
   apartado: (d) => `El boleto #${String(d.n).padStart(3, '0')} lo está comprando alguien en este momento. Elige otro o intenta en unos minutos.`,
   meta_multiplo: 'La meta debe ser un múltiplo del precio del boleto.',
