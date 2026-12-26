@@ -1,5 +1,6 @@
-import { CONFIG } from './config.js?v=10';
-import { pad, prefersReducedMotion } from './util.js?v=10';
+import { CONFIG } from './config.js?v=11';
+import { pad, prefersReducedMotion } from './util.js?v=11';
+import { settings } from './settings.js?v=11';
 
 const COLORS = ['#e84a8a', '#b0186b', '#5b1446', '#f27bb0'];
 const TAU = Math.PI * 2;
@@ -106,17 +107,19 @@ export async function downloadWinner(draw, type = 'image/png') {
 
   ctx.fillStyle = '#3d0f2f';
   ctx.font = '900 64px Nunito, sans-serif';
-  ctx.fillText(draw.nombre, S / 2, 720, S - 120);
-  ctx.font = '600 40px Nunito, sans-serif';
-  ctx.fillStyle = '#7a5470';
-  ctx.fillText(`Tel. ${maskPhone(draw.telefono)}`, S / 2, 785);
+  ctx.fillText(draw.nombre ?? '—', S / 2, 720, S - 120);
+  if (draw.telefono) {
+    ctx.font = '600 40px Nunito, sans-serif';
+    ctx.fillStyle = '#7a5470';
+    ctx.fillText(`Tel. ${maskPhone(draw.telefono)}`, S / 2, 785);
+  }
   ctx.fillStyle = '#5b1446';
   ctx.font = '800 40px Nunito, sans-serif';
-  ctx.fillText(`Premio: ${CONFIG.PRIZE}`, S / 2, 870, S - 120);
+  ctx.fillText(`Premio: ${settings.prize ?? '—'}`, S / 2, draw.telefono ? 870 : 830, S - 120);
   const when = new Intl.DateTimeFormat('es-HN', { timeZone: CONFIG.TZ, dateStyle: 'long', timeStyle: 'short' }).format(new Date(draw.drawn_at));
   ctx.font = '600 34px Nunito, sans-serif';
   ctx.fillStyle = '#7a5470';
-  ctx.fillText(`Sorteo realizado el ${when}`, S / 2, 930, S - 120);
+  ctx.fillText(`Sorteo realizado el ${when}`, S / 2, draw.telefono ? 930 : 890, S - 120);
   ctx.font = 'italic 600 32px Nunito, sans-serif';
   ctx.fillText('¡Gracias de corazón por apoyar esta causa! 💖', S / 2, 1010, S - 120);
 

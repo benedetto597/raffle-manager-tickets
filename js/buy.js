@@ -1,35 +1,61 @@
-import { CONFIG } from './config.js?v=10';
-import { rpc } from './api.js?v=10';
-import { $, pad, money, waLink, sleep, prefersReducedMotion } from './util.js?v=10';
-import { settings, loadSettings, onSettings } from './settings.js?v=10';
+import { rpc } from './api.js?v=11';
+import { $, pad, money, fmtDay, waLink, sleep, prefersReducedMotion } from './util.js?v=11';
+import { settings, loadSettings, onSettings } from './settings.js?v=11';
 
 const HOLD_MS = 9.8 * 60 * 1000; // margen bajo los 10 min del servidor
+const STEPS = ['stepPick', 'stepClosed', 'stepForm', 'stepDone'];
 let hold = null; // { n, token }
 let timerId = 0;
 let lastLeft = null;
+let currentStep = 'stepPick';
+let picking = false;
 
 export async function loadWhatsapp() {
   return (await loadSettings()).whatsapp;
 }
 
-function renderPrice() {
-  $('#factPrice').textContent = money(settings.price);
-  $('#donePrice').textContent = money(settings.price);
-  if (lastLeft != null) updateProgress(lastLeft);
+const showStep = (id) => {
+  currentStep = id;
+  for (const s of STEPS) $(`#${s}`).hidden = s !== id;
+};
+
+function syncPickButton() {
+  $('#pickBtn').disabled = picking || settings.sales_open !== true || !lastLeft;
 }
 
-const showStep = (id) => {
-  for (const s of ['stepPick', 'stepForm', 'stepDone']) $(`#${s}`).hidden = s !== id;
-};
+function renderSettings() {
+  $('#factPrize').textContent = settings.prize ?? '—';
+  $('#factDate').textContent = fmtDay(settings.draw_date);
+  $('#factPrice').textContent = money(settings.price);
+  $('#donePrice').textContent = money(settings.price);
+
+  const hasAviso = Boolean(settings.aviso);
+  $('#aviso').hidden = !hasAviso;
+  $('#avisoText').textContent = hasAviso ? settings.aviso : '';
+
+  if (settings.sales_open === false) {
+    if (currentStep === 'stepPick') showStep('stepClosed');
+    $('#pubLeft').textContent = 'Venta cerrada';
+  } else if (settings.sales_open === true && currentStep === 'stepClosed') {
+    showStep('stepPick');
+  }
+
+  if (lastLeft != null) updateProgress(lastLeft);
+  else syncPickButton();
+}
 
 function updateProgress(left) {
   lastLeft = left;
   const total = Math.max(settings.total, left);
   $('#pubBar').style.width = `${((total - left) / total) * 100}%`;
-  $('#pubLeft').textContent = left
-    ? `Quedan ${left} de ${total} boletos disponibles`
-    : '¡Boletos agotados! Gracias por tu apoyo.';
-  $('#pickBtn').disabled = left === 0;
+  if (settings.sales_open === false) {
+    $('#pubLeft').textContent = 'Venta cerrada';
+  } else {
+    $('#pubLeft').textContent = left
+      ? `Quedan ${left} de ${total} boletos disponibles`
+      : '¡Boletos agotados! Gracias por tu apoyo.';
+  }
+  syncPickButton();
 }
 
 export async function refreshPublic() {
@@ -38,7 +64,8 @@ export async function refreshPublic() {
     updateProgress(nums.length);
     return nums;
   } catch (e) {
-    $('#pubLeft').textContent = e.message;
+    if (settings.sales_open !== false) $('#pubLeft').textContent = e.message;
+    syncPickButton();
     return [];
   }
 }
@@ -74,18 +101,32 @@ function startTimer() {
   timerId = setInterval(tick, 1000);
 }
 
+function showClosed() {
+  clearInterval(timerId);
+  hold = null;
+  settings.sales_open = false;
+  $('#buyForm').reset();
+  $('#formMsg').textContent = '';
+  $('#pickMsg').textContent = '';
+  $('#pubLeft').textContent = 'Venta cerrada';
+  showStep('stepClosed');
+  syncPickButton();
+}
+
 function resetPick(msg = '') {
+  clearInterval(timerId);
+  hold = null;
   $('#slotNum').textContent = '???';
   $('#pickMsg').textContent = msg;
   $('#buyForm').reset();
   $('#formMsg').textContent = '';
-  showStep('stepPick');
+  showStep(settings.sales_open === false ? 'stepClosed' : 'stepPick');
   refreshPublic();
 }
 
 async function onPick() {
-  const btn = $('#pickBtn');
-  btn.disabled = true;
+  picking = true;
+  syncPickButton();
   $('#pickMsg').textContent = '';
   try {
     const [pool, h] = await Promise.all([rpc('available_numbers'), rpc('hold_ticket')]);
@@ -97,10 +138,12 @@ async function onPick() {
     startTimer();
     $('#buyForm').elements.nombre.focus();
   } catch (e) {
-    $('#pickMsg').textContent = e.message;
     $('#slotNum').textContent = '???';
+    if (e.code === 'CERRADA') showClosed();
+    else $('#pickMsg').textContent = e.message;
   } finally {
-    btn.disabled = false;
+    picking = false;
+    syncPickButton();
     refreshPublic();
   }
 }
@@ -141,18 +184,21 @@ async function onSubmit(ev) {
     showStep('stepDone');
     window.open(url, '_blank', 'noopener'); // si el navegador lo bloquea, queda el botón
   } catch (e) {
-    msg.textContent = e.message;
-    if (e.code === 'EXPIRADO') { clearInterval(timerId); hold = null; setTimeout(() => resetPick(e.message), 1500); }
+    if (e.code === 'CERRADA') {
+      showClosed();
+      refreshPublic();
+    } else {
+      msg.textContent = e.message;
+      if (e.code === 'EXPIRADO') { clearInterval(timerId); hold = null; setTimeout(() => resetPick(e.message), 1500); }
+    }
   } finally {
     submit.disabled = false;
   }
 }
 
 export function initBuy() {
-  $('#factPrize').textContent = 'TV Hisense 32"';
-  $('#factDate').textContent = CONFIG.DRAW_DATE;
-  renderPrice();
-  onSettings(renderPrice);
+  renderSettings();
+  onSettings(renderSettings);
   $('#pickBtn').addEventListener('click', onPick);
   $('#buyForm').addEventListener('submit', onSubmit);
   $('#againBtn').addEventListener('click', () => resetPick());

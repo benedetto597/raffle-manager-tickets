@@ -1,15 +1,18 @@
-import { rpc } from './api.js?v=10';
-import { $, el, pad, money, fmtDate, dayKey, waLink, toast, confirmDialog } from './util.js?v=10';
-import { drawWheel, spinTo, downloadWinner } from './wheel.js?v=10';
-import { refreshPublic, loadWhatsapp } from './buy.js?v=10';
-import { settings, loadSettings } from './settings.js?v=10';
+import { rpc } from './api.js?v=11';
+import { $, el, pad, money, fmtDate, fmtDateSec, dayKey, waLink, toast, confirmDialog, reasonDialog } from './util.js?v=11';
+import { drawWheel, spinTo, downloadWinner } from './wheel.js?v=11';
+import { refreshPublic, loadWhatsapp } from './buy.js?v=11';
+import { settings, loadSettings } from './settings.js?v=11';
+import { downloadCsv } from './csv.js?v=11';
 
 const LABEL = { disponible: 'Disponible', por_verificar: 'Por verificar', vendido: 'Vendido' };
 const FILTERS = [['all', 'Todos'], ['por_verificar', 'Por verificar'], ['vendido', 'Vendidos'], ['disponible', 'Disponibles']];
-const state = { pin: null, tickets: [], draw: null, filter: 'por_verificar', q: '', tab: 'list' };
+const state = { pin: null, tickets: [], draws: [], filter: 'por_verificar', q: '', tab: 'list' };
 
 const fmtPhone = (t) => (t?.length === 8 ? `${t.slice(0, 4)}-${t.slice(4)}` : t ?? '');
 const waNumber = (t) => (t.length === 8 ? `504${t}` : t);
+const activeDraws = () => state.draws.filter((d) => !d.anulado_at);
+const isDrawn = () => state.draws.length > 0;
 
 // ---------- Sesión ----------
 function setView(admin) {
@@ -23,7 +26,7 @@ function setView(admin) {
 async function load() {
   const [data] = await Promise.all([rpc('admin_list', { p_pin: state.pin }), loadSettings()]);
   state.tickets = data.tickets;
-  state.draw = data.draw;
+  state.draws = data.draws ?? [];
   settings.total = data.tickets.length;
   render();
 }
@@ -31,6 +34,7 @@ async function load() {
 function logout() {
   state.pin = null;
   state.tickets = [];
+  state.draws = [];
   $('#rows').replaceChildren();
   setView(false);
   refreshPublic();
@@ -44,7 +48,21 @@ async function guarded(fn) {
 }
 
 // ---------- Render ----------
+function renderHeader() {
+  const drawn = isDrawn();
+  $('#saleBtn').disabled = drawn;
+  const salesBtn = $('#salesBtn');
+  if (drawn) {
+    salesBtn.textContent = '🔒 Venta cerrada';
+    salesBtn.disabled = true;
+  } else {
+    salesBtn.textContent = settings.sales_open === false ? '🔓 Abrir venta' : '🔒 Cerrar venta';
+    salesBtn.disabled = settings.sales_open === null;
+  }
+}
+
 function render() {
+  renderHeader();
   renderChips();
   renderRows();
   if (state.tab === 'dash') renderDash();
@@ -89,22 +107,44 @@ function renderRows() {
       t.cuenta_pago?.toLowerCase().includes(q) ||
       (qDigits.length >= 3 && t.telefono?.includes(qDigits))));
 
+  const drawn = isDrawn();
   const frag = document.createDocumentFragment();
   for (const t of list) {
     const acts = el('div', { class: 'acts' });
     if (t.status === 'por_verificar') {
-      acts.append(
-        el('button', { class: 'btn btn--xs btn--primary', type: 'button', text: '✓ Verificar pago', onclick: () => openVerify(t) }),
-        actionBtn('Liberar', 'btn--ghost', t.n, 'disponible',
-          [`Liberar boleto #${pad(t.n)}`, `El boleto volverá a estar disponible y se borrarán los datos de ${t.nombre}.`, 'Liberar']),
-      );
+      if (!drawn) {
+        acts.append(el('button', { class: 'btn btn--xs btn--primary', type: 'button', text: '✓ Verificar pago', onclick: () => openVerify(t) }));
+      }
+      const who = t.nombre ? `de ${t.nombre}` : 'del comprador';
+      acts.append(actionBtn('Liberar', 'btn--ghost', t.n, 'disponible',
+        [`Liberar boleto #${pad(t.n)}`, `El boleto volverá a estar disponible y se borrarán los datos ${who}.`, 'Liberar']));
     } else if (t.status === 'vendido') {
-      acts.append(actionBtn('↩ Por verificar', 'btn--ghost', t.n, 'por_verificar'));
-    } else {
+      if (!drawn) {
+        acts.append(el('button', {
+          class: 'btn btn--xs btn--ghost', type: 'button', text: '↩ Por verificar',
+          onclick: (ev) => guarded(async () => {
+            const btn = ev.currentTarget;
+            const motivo = await reasonDialog(
+              `Revertir boleto #${pad(t.n)}`,
+              'El boleto volverá a "Por verificar" y el motivo quedará registrado.',
+              'Revertir',
+            );
+            if (!motivo) return;
+            btn.disabled = true;
+            await rpc('admin_set_status', { p_pin: state.pin, p_n: t.n, p_status: 'por_verificar', p_motivo: motivo });
+            toast(`Boleto #${pad(t.n)} → ${LABEL.por_verificar}`, 'ok');
+            await load();
+          }),
+        }));
+      }
+    } else if (!drawn) {
       acts.append(el('button', { class: 'btn btn--xs btn--ghost', type: 'button', text: '➕ Vender', onclick: () => openSale(t.n) }));
     }
     const phone = t.telefono
-      ? el('a', { href: waLink(waNumber(t.telefono), `Hola ${t.nombre}, te escribo por tu boleto #${pad(t.n)} de la Rifa Solidaria.`), target: '_blank', rel: 'noopener noreferrer', text: fmtPhone(t.telefono) })
+      ? el('a', {
+        href: waLink(waNumber(t.telefono), `Hola${t.nombre ? ` ${t.nombre}` : ''}, te escribo por tu boleto #${pad(t.n)} de la Rifa Solidaria.`),
+        target: '_blank', rel: 'noopener noreferrer', text: fmtPhone(t.telefono),
+      })
       : '—';
     const empty = (v) => (v ? null : 'is-empty'); // en móvil se ocultan campos vacíos
     frag.append(el('tr', {},
@@ -149,7 +189,7 @@ function renderDash() {
 
   const recent = state.tickets.filter((t) => t.reservado_at).sort((a, b) => b.reservado_at.localeCompare(a.reservado_at)).slice(0, 8);
   $('#recent').replaceChildren(...(recent.length ? recent.map((t) => el('li', {},
-    el('span', { text: `#${pad(t.n)} · ${t.nombre}` }),
+    el('span', { text: `#${pad(t.n)} · ${t.nombre ?? '—'}` }),
     el('span', { class: `badge badge--${t.status}`, text: `${LABEL[t.status]} · ${fmtDate(t.reservado_at)}` }),
   )) : [el('li', { class: 'muted', text: 'Sin movimientos.' })]));
 }
@@ -160,33 +200,131 @@ function showWinner(d) {
   $('#winnerBox').hidden = !d;
   if (!d) return;
   $('#winNum').textContent = pad(d.n);
-  $('#winName').textContent = d.nombre;
-  $('#winPhone').textContent = fmtPhone(d.telefono);
+  $('#winName').textContent = d.nombre ?? '—';
+  $('#winPhone').textContent = d.telefono ? fmtPhone(d.telefono) : '—';
   $('#winDate').textContent = `Sorteo realizado: ${fmtDate(d.drawn_at)}`;
+}
+
+function renderDrawHistory(active) {
+  const box = $('#drawHistory');
+  box.hidden = state.draws.length === 0;
+  if (box.hidden) {
+    $('#drawHistoryList').replaceChildren();
+    return;
+  }
+  const unresolved = active.length > 1;
+  const items = [...state.draws].reverse().map((d) => {
+    const badge = d.anulado_at
+      ? el('span', { class: 'badge badge--anulado', text: 'Anulado' })
+      : unresolved
+        ? el('span', { class: 'badge badge--pendiente', text: 'Sin resolver' })
+        : el('span', { class: 'badge badge--vigente', text: 'Vigente' });
+    const parts = [fmtDateSec(d.drawn_at)];
+    if (d.participantes != null) parts.push(`${d.participantes} participantes`);
+    const children = [
+      el('div', { class: 'history__top' },
+        el('strong', { text: `#${pad(d.n)} · ${d.nombre ?? '—'}` }),
+        badge,
+      ),
+      el('p', { class: 'history__meta', text: parts.join(' · ') }),
+    ];
+    if (d.anulado_at) {
+      children.push(el('p', { class: 'history__reason', text: `Motivo: ${d.anulado_motivo ?? '—'}` }));
+    } else if (unresolved) {
+      children.push(el('div', { class: 'acts' }, el('button', {
+        class: 'btn btn--xs btn--ghost',
+        type: 'button',
+        text: 'Anular',
+        onclick: (ev) => guarded(async () => {
+          const btn = ev.currentTarget;
+          const motivo = await reasonDialog(
+            `Anular sorteo #${pad(d.n)}`,
+            'Este sorteo quedará anulado en el historial y el motivo se guardará.',
+            'Anular sorteo',
+          );
+          if (!motivo) return;
+          btn.disabled = true;
+          await rpc('admin_void_draw', { p_pin: state.pin, p_id: d.id, p_motivo: motivo });
+          toast(`Sorteo #${pad(d.n)} anulado.`, 'ok');
+          await load();
+        }),
+      })));
+    }
+    return el('li', { class: 'history__item' }, ...children);
+  });
+  $('#drawHistoryList').replaceChildren(...items);
 }
 
 function renderDraw() {
   const nums = soldNums();
+  const drawn = isDrawn();
+  const active = activeDraws();
   drawWheel($('#wheel'), nums);
   $('#drawInfo').textContent = `${nums.length} boleto(s) vendido(s) participan.`;
-  $('#spinBtn').disabled = nums.length === 0;
-  showWinner(state.draw);
+
+  const spinBtn = $('#spinBtn');
+  spinBtn.textContent = drawn ? '🔁 Repetir sorteo' : '🎡 Girar ruleta';
+  spinBtn.classList.toggle('btn--ghost', drawn);
+  spinBtn.classList.toggle('btn--primary', !drawn);
+  spinBtn.disabled = nums.length === 0;
+
+  const warn = $('#drawWarn');
+  if (active.length > 1) {
+    warn.hidden = false;
+    warn.textContent = `Hay ${active.length} sorteos sin anular. Decide cuál vale y anula los demás con su motivo.`;
+    showWinner(null);
+  } else {
+    warn.hidden = true;
+    showWinner(active[0] ?? null);
+  }
+  renderDrawHistory(active);
 }
 
 async function spin() {
-  if (state.draw && !(await confirmDialog('Sortear de nuevo',
-    `Ya hay un ganador registrado (#${pad(state.draw.n)}). El nuevo resultado será el ganador vigente.`, 'Sortear'))) return;
+  const drawn = isDrawn();
+  let motivo = null;
+  if (drawn) {
+    motivo = await reasonDialog(
+      'Repetir sorteo',
+      'El sorteo vigente quedará anulado y el motivo se guardará en el historial.',
+      'Repetir sorteo',
+    );
+    if (!motivo) return;
+  } else {
+    const c = counts();
+    const extra = c.por_verificar ? ` Quedan fuera ${c.por_verificar} por verificar.` : '';
+    const ok = await confirmDialog(
+      'Realizar sorteo',
+      `Solo se sortea una vez y la venta se cierra. Participan ${c.vendido} boletos vendidos.${extra}`,
+      'Girar ruleta',
+    );
+    if (!ok) return;
+  }
+
   const btn = $('#spinBtn');
   btn.disabled = true;
   $('#winnerBox').hidden = true;
+  let ok = false;
   await guarded(async () => {
-    const r = await rpc('admin_draw', { p_pin: state.pin });
+    const args = motivo ? { p_pin: state.pin, p_motivo: motivo } : { p_pin: state.pin };
+    let r;
+    try {
+      r = await rpc('admin_draw', args);
+    } catch (e) {
+      if (!drawn && e.code === 'MOTIVO') {
+        toast('Ya hay un sorteo registrado. Revisa el historial antes de repetirlo.', 'error');
+        await load();
+        ok = true;
+        return;
+      }
+      throw e;
+    }
     await spinTo($('#wheel'), r.pool, r.n);
-    state.draw = r;
-    showWinner(r);
-    $('#winnerBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await load();
+    ok = true;
+    if (!$('#winnerBox').hidden) $('#winnerBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
-  btn.disabled = false;
+  if (!ok && state.pin) renderDraw();
 }
 
 function selectTab(tab) {
@@ -236,7 +374,10 @@ async function onChangePin(ev) {
     f.reset();
     $('#changePinDlg').close();
     toast('PIN actualizado correctamente.', 'ok');
-  } catch (e) { msg.textContent = e.message; }
+  } catch (e) {
+    msg.textContent = e.message;
+    if (e.code === 'pin' || e.code === 'locked') { $('#changePinDlg').close(); logout(); }
+  }
 }
 
 async function onSaveWhatsapp(ev) {
@@ -250,7 +391,59 @@ async function onSaveWhatsapp(ev) {
     await loadWhatsapp();
     $('#waDlg').close();
     toast('WhatsApp actualizado.', 'ok');
-  } catch (e) { msg.textContent = e.message; }
+  } catch (e) {
+    msg.textContent = e.message;
+    if (e.code === 'pin' || e.code === 'locked') { $('#waDlg').close(); logout(); }
+  }
+}
+
+async function onToggleSales() {
+  if (isDrawn()) return;
+  const nextOpen = settings.sales_open === false;
+  const ok = await confirmDialog(
+    nextOpen ? 'Abrir venta' : 'Cerrar venta',
+    nextOpen
+      ? 'La página pública volverá a permitir obtener boletos al azar.'
+      : 'Ya no se podrán obtener boletos nuevos desde la página pública. Aún podrás verificar pagos y registrar ventas manuales.',
+    nextOpen ? 'Abrir venta' : 'Cerrar venta',
+  );
+  if (!ok) return;
+  $('#salesBtn').disabled = true;
+  await guarded(async () => {
+    await rpc('admin_set_sales', { p_pin: state.pin, p_open: nextOpen });
+    toast(nextOpen ? 'Venta abierta.' : 'Venta cerrada.', 'ok');
+    await load();
+  });
+  if (state.pin) renderHeader();
+}
+
+async function onSaveInfo(ev) {
+  ev.preventDefault();
+  const f = ev.currentTarget;
+  const msg = $('#infoMsg');
+  const prize = f.elements.prize.value.trim();
+  const drawDate = f.elements.draw_date.value.trim();
+  const avisoRaw = f.elements.aviso.value.trim();
+  const aviso = avisoRaw === '' ? null : avisoRaw;
+
+  if (prize.length < 3 || prize.length > 80) { msg.textContent = 'El premio debe tener entre 3 y 80 caracteres.'; return; }
+  if (!drawDate) { msg.textContent = 'Escribe la fecha del sorteo.'; return; }
+  if (aviso && aviso.length > 500) { msg.textContent = 'El aviso admite hasta 500 caracteres.'; return; }
+
+  const btn = f.querySelector('[type="submit"]');
+  btn.disabled = true;
+  msg.textContent = '';
+  try {
+    await rpc('admin_set_info', { p_pin: state.pin, p_prize: prize, p_draw_date: drawDate, p_aviso: aviso });
+    await loadSettings();
+    $('#infoDlg').close();
+    toast('Datos de la rifa actualizados.', 'ok');
+  } catch (e) {
+    msg.textContent = e.message;
+    if (e.code === 'pin' || e.code === 'locked') { $('#infoDlg').close(); logout(); }
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function goalPreview() {
@@ -272,7 +465,7 @@ function openVerify(t) {
   const f = $('#verifyForm');
   f.reset();
   $('#verifyTitle').textContent = `Verificar pago · boleto #${pad(t.n)}`;
-  $('#verifyInfo').textContent = `${t.nombre} · ${fmtPhone(t.telefono)} · ${money(settings.price)}`;
+  $('#verifyInfo').textContent = `${t.nombre ?? '—'} · ${fmtPhone(t.telefono) || '—'} · ${money(settings.price)}`;
   $('#verifyMsg').textContent = '';
   $('#verifyDlg').showModal();
   f.elements.cuenta.focus();
@@ -299,6 +492,7 @@ async function onVerify(ev) {
 
 // ---------- Venta manual ----------
 function openSale(n = null) {
+  if (isDrawn()) return;
   const f = $('#saleForm');
   f.reset();
   f.elements.n.value = n ?? '';
@@ -349,16 +543,49 @@ async function onSaveGoal(ev) {
     refreshPublic();
     $('#goalDlg').close();
     toast(`Meta actualizada: ${money(v)} (${r.total} boletos).`, 'ok');
-  } catch (e) { msg.textContent = e.message; } finally { btn.disabled = false; }
+  } catch (e) {
+    msg.textContent = e.message;
+    if (e.code === 'pin' || e.code === 'locked') { $('#goalDlg').close(); logout(); }
+  } finally { btn.disabled = false; }
+}
+
+function exportTicketsCsv() {
+  downloadCsv(
+    `rifa-boletos-${dayKey(new Date())}.csv`,
+    ['numero', 'estado', 'nombre', 'telefono', 'cuenta_pago', 'apartado', 'vendido'],
+    state.tickets.map((t) => [t.n, t.status, t.nombre, t.telefono, t.cuenta_pago, t.reservado_at, t.vendido_at]),
+  );
+  toast('CSV de boletos descargado. Contiene datos personales: guárdalo en un lugar privado.', 'ok');
+}
+
+function exportDrawsCsv() {
+  downloadCsv(
+    `rifa-sorteos-${dayKey(new Date())}.csv`,
+    ['id', 'numero', 'nombre', 'telefono', 'fecha', 'participantes', 'anulado', 'motivo_anulacion'],
+    state.draws.map((d) => [d.id, d.n, d.nombre, d.telefono, d.drawn_at, d.participantes, d.anulado_at, d.anulado_motivo]),
+  );
+  toast('CSV de sorteos descargado. Contiene datos personales: guárdalo en un lugar privado.', 'ok');
 }
 
 export function initAdmin() {
-  const pinDlg = $('#pinDlg'), cpDlg = $('#changePinDlg'), waDlg = $('#waDlg'), goalDlg = $('#goalDlg');
-  bindDialog(pinDlg); bindDialog(cpDlg); bindDialog(waDlg); bindDialog(goalDlg); bindDialog($('#saleDlg'));
-  bindDialog($('#verifyDlg'));
+  const pinDlg = $('#pinDlg'), cpDlg = $('#changePinDlg'), waDlg = $('#waDlg'), goalDlg = $('#goalDlg'), infoDlg = $('#infoDlg');
+  bindDialog(pinDlg); bindDialog(cpDlg); bindDialog(waDlg); bindDialog(goalDlg); bindDialog(infoDlg);
+  bindDialog($('#saleDlg')); bindDialog($('#verifyDlg'));
   $('#verifyForm').addEventListener('submit', onVerify);
   $('#saleBtn').addEventListener('click', () => openSale());
   $('#saleForm').addEventListener('submit', onSaveSale);
+  $('#salesBtn').addEventListener('click', onToggleSales);
+  $('#infoBtn').addEventListener('click', async () => {
+    $('#infoMsg').textContent = '';
+    await loadSettings();
+    const f = $('#infoForm');
+    f.elements.prize.value = settings.prize ?? '';
+    f.elements.draw_date.value = settings.draw_date ?? '';
+    f.elements.aviso.value = settings.aviso ?? '';
+    infoDlg.showModal();
+    f.elements.prize.focus();
+  });
+  $('#infoForm').addEventListener('submit', onSaveInfo);
   $('#goalBtn').addEventListener('click', async () => {
     $('#goalMsg').textContent = '';
     await loadSettings();
@@ -383,9 +610,11 @@ export function initAdmin() {
   $('#logoutBtn').addEventListener('click', logout);
   $('#refreshBtn').addEventListener('click', () => guarded(async () => { await load(); toast('Datos actualizados.'); }));
   $('#search').addEventListener('input', (e) => { state.q = e.target.value.trim(); renderRows(); });
+  $('#exportTickets').addEventListener('click', exportTicketsCsv);
+  $('#exportDraws').addEventListener('click', exportDrawsCsv);
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
   $('#spinBtn').addEventListener('click', spin);
-  $('#dlPng').addEventListener('click', () => state.draw && downloadWinner(state.draw, 'image/png'));
-  $('#dlJpg').addEventListener('click', () => state.draw && downloadWinner(state.draw, 'image/jpeg'));
+  $('#dlPng').addEventListener('click', () => { const w = activeDraws(); if (w.length === 1) downloadWinner(w[0], 'image/png'); });
+  $('#dlJpg').addEventListener('click', () => { const w = activeDraws(); if (w.length === 1) downloadWinner(w[0], 'image/jpeg'); });
   for (const i of document.querySelectorAll('.pin')) i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); });
 }

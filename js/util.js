@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=10';
+import { CONFIG } from './config.js?v=11';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const pad = (n) => String(n).padStart(3, '0');
@@ -20,9 +20,17 @@ export function el(tag, attrs = {}, ...children) {
 }
 
 const dtFmt = new Intl.DateTimeFormat('es-HN', { timeZone: CONFIG.TZ, dateStyle: 'medium', timeStyle: 'short' });
+const dtSecFmt = new Intl.DateTimeFormat('es-HN', { timeZone: CONFIG.TZ, dateStyle: 'medium', timeStyle: 'medium' });
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: CONFIG.TZ }); // YYYY-MM-DD
 export const fmtDate = (iso) => (iso ? dtFmt.format(new Date(iso)) : '—');
+export const fmtDateSec = (iso) => (iso ? dtSecFmt.format(new Date(iso)) : '—');
 export const dayKey = (iso) => dayFmt.format(new Date(iso));
+
+export function fmtDay(iso) {
+  if (!iso) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}
 
 export const waLink = (phone, text) =>
   `https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(text)}`;
@@ -42,6 +50,51 @@ export function confirmDialog(title, message, okText = 'Aceptar') {
   dlg.returnValue = '';
   dlg.showModal();
   return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
+}
+
+export function reasonDialog(title, message, okText = 'Aceptar') {
+  const dlg = $('#reasonDlg');
+  const form = $('#reasonForm');
+  const input = $('#reasonInput');
+  const err = $('#reasonErr');
+  $('#reasonTitle').textContent = title;
+  $('#reasonMsg').textContent = message;
+  $('#reasonOk').textContent = okText;
+  form.reset();
+  err.textContent = '';
+
+  let result = null;
+  const ac = new AbortController();
+  const { signal } = ac;
+
+  input.addEventListener('input', () => {
+    if (err.textContent) err.textContent = '';
+  }, { signal });
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const v = input.value.trim().replace(/\s+/g, ' ');
+    if (v.length < 10 || v.length > 300) {
+      err.textContent = 'Escribe el motivo (10 a 300 caracteres).';
+      input.focus();
+      return;
+    }
+    result = v;
+    dlg.close('ok');
+  }, { signal });
+
+  dlg.querySelector('[data-close]').addEventListener('click', () => dlg.close('cancel'), { signal });
+
+  dlg.returnValue = '';
+  dlg.showModal();
+  input.focus();
+
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => {
+      ac.abort();
+      resolve(dlg.returnValue === 'ok' ? result : null);
+    }, { once: true });
+  });
 }
 
 export const sleep =(ms) => new Promise((r) => setTimeout(r, ms));
